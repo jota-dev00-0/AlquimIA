@@ -1,0 +1,120 @@
+"""LangGraph agent: a two-node graph (agent + tools) with a Postgres checkpointer."""
+
+from langchain_core.messages import (
+    AIMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langgraph.graph import END, MessagesState, StateGraph
+from langgraph.prebuilt import ToolNode
+
+from ..config import settings
+from .prompts import build_system_prompt
+from .tools import web_search
+
+MAX_TOOL_CYCLES = 3
+LIMIT_LINE = "\n\nAtingi o limite de 3 buscas nesta resposta."
+
+
+def get_model() -> ChatGoogleGenerativeAI:
+    return ChatGoogleGenerativeAI(
+        model=settings.LLM_MODEL,
+        api_key=settings.GEMINI_API_KEY,
+        temperature=0.3,
+        streaming=True,
+        timeout=60,
+        max_retries=0,
+    )
+
+
+def extract_text(content) -> str:
+    """Extract only text from a message content that may be str or a list of parts."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                text = item.get("text")
+                if isinstance(text, str):
+                    parts.append(text)
+            else:
+                text = getattr(item, "text", None)
+                if isinstance(text, str):
+                    parts.append(text)
+        return "".join(parts)
+    return str(content)
+
+
+def count_tool_cycles(messages) -> int:
+    count = 0
+    for message in reversed(messages):
+        if isinstance(message, HumanMessage):
+            break
+        if isinstance(message, ToolMessage):
+            count += 1
+    return count
+
+
+def _with_limit_line(message: AIMessage) -> AIMessage:
+    text = extract_text(getattr(message, "content", ""))
+    return AIMessage(content=text + LIMIT_LINE, id=getattr(message, "id", None))
+
+
+def make_agent_node(llm, tools):
+    llm_with_tools = llm.bind_tools(tools)
+
+    async def agent(state, config=None):
+        messages = state["messages"]
+        system = SystemMessage(content=build_system_prompt())
+        cycles = count_tool_cycles(messages)
+        if cycles >= MAX_TOOL_CYCLES:
+            response = await llm.ainvoke([system, *messages])
+            response = _with_limit_line(response)
+        else:
+            response = await llm_with_tools.ainvoke([system, *messages])
+        return {"messages": [response]}
+
+    return agent
+
+
+def should_continue(state) -> str:
+    last = state["messages"][-1]
+    if getattr(last, "tool_calls", None):
+        return "tools"
+    return END
+
+
+def build_graph(checkpointer, model=None, tools=None):
+    tools = list(tools) if tools is not None else [web_search]
+    llm = model if model is not None else get_model()
+
+    graph = StateGraph(MessagesState)
+    graph.add_node("agent", make_agent_node(llm, tools))
+    graph.add_node("tools", ToolNode(tools))
+    graph.set_entry_point("agent")
+    graph.add_conditional_edges("agent", should_continue, {"tools": "tools", END: END})
+    graph.add_edge("tools", "agent")
+    return graph.compile(checkpointer=checkpointer)
+
+
+_graph = None
+
+
+def get_graph():
+    """Compile the graph once per process with the shared Postgres checkpointer."""
+    global _graph
+    if _graph is None:
+        from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+
+        from ..db import get_pool
+
+        checkpointer = AsyncPostgresSaver(get_pool())
+        _graph = build_graph(checkpointer)
+    return _graph
