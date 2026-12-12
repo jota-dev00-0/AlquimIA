@@ -57,23 +57,45 @@ def merge_sources(current: list[dict], new: list[dict]) -> list[dict]:
     return current[:MAX_SOURCES]
 
 
+async def graph_events(graph, turn_input, config):
+    """Yield ("token", text) and ("sources", list) from the graph message stream."""
+    async for chunk, meta in graph.astream(
+        turn_input, config, stream_mode="messages"
+    ):
+        if isinstance(chunk, ToolMessage):
+            found = sources_from_artifact(getattr(chunk, "artifact", None))
+            if found:
+                yield ("sources", found)
+            continue
+        if (meta or {}).get("langgraph_node") != "agent":
+            continue
+        text = extract_text(getattr(chunk, "content", ""))
+        if text:
+            yield ("token", text)
+
+
 async def stream_turn(graph, conversation_id: str, message: str):
     """Async generator producing SSE frames for one turn."""
     queue: asyncio.Queue = asyncio.Queue()
     config = {"configurable": {"thread_id": conversation_id}}
     turn_input = {"messages": [HumanMessage(content=message)]}
 
+    def open_stream(attempt: int):
+        # First attempt sends the new user message; retries resume from the
+        # checkpoint (input=None) to avoid duplicating it.
+        return graph_events(
+            graph, turn_input if attempt == 0 else None, config
+        )
+
     async def producer():
         try:
-            async for chunk, meta in graph.astream(
-                turn_input, config, stream_mode="messages"
-            ):
-                await queue.put(("chunk", chunk, meta))
-            await queue.put(("end", None, None))
+            async for event in retry.stream_with_retry(open_stream):
+                await queue.put(("event", event))
+            await queue.put(("end", None))
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - mapped to a contract error event
-            await queue.put(("error", exc, None))
+            await queue.put(("error", exc))
 
     task = asyncio.create_task(producer())
     parts: list[str] = []
@@ -82,7 +104,7 @@ async def stream_turn(graph, conversation_id: str, message: str):
         yield sse("conversation", {"conversation_id": conversation_id})
         while True:
             try:
-                kind, payload, meta = await asyncio.wait_for(
+                kind, payload = await asyncio.wait_for(
                     queue.get(), timeout=PING_SECONDS
                 )
             except asyncio.TimeoutError:
@@ -96,19 +118,16 @@ async def stream_turn(graph, conversation_id: str, message: str):
                 yield sse("error", {"code": code, "message": text})
                 return
 
-            chunk = payload
-            if isinstance(chunk, ToolMessage):
-                merge_sources(
-                    sources, sources_from_artifact(getattr(chunk, "artifact", None))
-                )
+            event_name, value = payload
+            if event_name == "error":
+                yield sse("error", value)
+                return
+            if event_name == "sources":
+                merge_sources(sources, value)
                 continue
-            if (meta or {}).get("langgraph_node") != "agent":
-                continue
-            text = extract_text(getattr(chunk, "content", ""))
-            if not text:
-                continue
-            parts.append(text)
-            yield sse("token", {"text": text})
+            if event_name == "token":
+                parts.append(value)
+                yield sse("token", {"text": value})
 
         if sources:
             yield sse("sources", {"sources": sources})
