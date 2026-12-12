@@ -2,11 +2,15 @@ import { useEffect, useReducer, useRef } from "react";
 
 import {
   ApiError,
+  checkHealth,
+  clearLastConversation,
   clearToken,
   errorMessageForCode,
+  getLastConversation,
   getToken,
   listConversations,
   listMessages,
+  setLastConversation,
   setToken,
   streamChat,
   type Conversation,
@@ -295,6 +299,12 @@ export default function App() {
   }
 
   useEffect(() => {
+    void checkHealth().catch(() => {
+      // Warm-up only: failures are ignored on purpose.
+    });
+  }, []);
+
+  useEffect(() => {
     if (!state.token) {
       return;
     }
@@ -314,6 +324,44 @@ export default function App() {
       cancelled = true;
     };
   }, [state.token]);
+
+  useEffect(() => {
+    if (!state.token) {
+      return;
+    }
+    const lastId = getLastConversation();
+    if (!lastId) {
+      return;
+    }
+    let cancelled = false;
+    listMessages(lastId)
+      .then((items) => {
+        if (!cancelled) {
+          dispatch({
+            type: "open",
+            conversationId: lastId,
+            messages: toChatMessages(items),
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        if (error instanceof ApiError && error.status === 404) {
+          clearLastConversation();
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [state.token]);
+
+  useEffect(() => {
+    if (state.conversationId) {
+      setLastConversation(state.conversationId);
+    }
+  }, [state.conversationId]);
 
   async function runStream(
     text: string,
@@ -337,6 +385,7 @@ export default function App() {
   async function openConversation(id: string): Promise<void> {
     try {
       const items = await listMessages(id);
+      setLastConversation(id);
       dispatch({
         type: "open",
         conversationId: id,
@@ -374,7 +423,10 @@ export default function App() {
         open={state.drawerOpen}
         onClose={() => dispatch({ type: "drawer", open: false })}
         onSelect={(id) => void openConversation(id)}
-        onNew={() => dispatch({ type: "new" })}
+        onNew={() => {
+          clearLastConversation();
+          dispatch({ type: "new" });
+        }}
       />
       <main className="chat">
         <header className="chat__header">
