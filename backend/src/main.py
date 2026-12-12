@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
 from .auth import AuthMiddleware, allowed_origins
-from .routes import health
+from .routes import conversations, health
 
 
 def create_app() -> FastAPI:
@@ -24,4 +24,5 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health.router)
+    app.include_router(conversations.router)
     return app
