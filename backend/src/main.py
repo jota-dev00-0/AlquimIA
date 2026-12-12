@@ -1,14 +1,25 @@
 import time
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
 from .auth import AuthMiddleware, allowed_origins
+from .db import close_pool, open_pool
 from .routes import chat, conversations, health
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await open_pool()
+    try:
+        yield
+    finally:
+        await close_pool()
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="AlquimIA")
+    app = FastAPI(title="AlquimIA", lifespan=lifespan)
     app.state.cold = True
     app.state.import_start = time.perf_counter()
 
