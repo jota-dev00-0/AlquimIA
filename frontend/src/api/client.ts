@@ -5,6 +5,54 @@ const API_URL = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
 
 export const TOKEN_KEY = "agent.token";
 export const LAST_CONVERSATION_KEY = "agent.lastConversation";
+export const PROVIDER_KEY = "agent.provider";
+export const MODEL_KEY = "agent.model";
+
+export type ProviderId = "google" | "groq";
+
+export interface ModelOption {
+  id: string;
+  label: string;
+}
+
+export interface ProviderOption {
+  id: ProviderId;
+  label: string;
+  models: ModelOption[];
+}
+
+export interface ModelsResponse {
+  default: { provider: ProviderId; model: string };
+  providers: ProviderOption[];
+}
+
+export const DEFAULT_MODEL_SELECTION: { provider: ProviderId; model: string } = {
+  provider: "google",
+  model: "gemini-3.6-flash",
+};
+
+export const FALLBACK_MODELS: ModelsResponse = {
+  default: { ...DEFAULT_MODEL_SELECTION },
+  providers: [
+    {
+      id: "google",
+      label: "Google",
+      models: [
+        { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash" },
+        { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite" },
+        { id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash Lite" },
+      ],
+    },
+    {
+      id: "groq",
+      label: "Groq",
+      models: [
+        { id: "openai/gpt-oss-20b", label: "GPT-OSS 20B" },
+        { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B" },
+      ],
+    },
+  ],
+};
 
 export interface Conversation {
   id: string;
@@ -69,6 +117,28 @@ export function clearLastConversation(): void {
   window.localStorage.removeItem(LAST_CONVERSATION_KEY);
 }
 
+export function getStoredModelSelection(): { provider: ProviderId; model: string } {
+  try {
+    const provider = window.localStorage.getItem(PROVIDER_KEY) as ProviderId | null;
+    const model = window.localStorage.getItem(MODEL_KEY);
+    if (provider && model) {
+      return { provider, model };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { ...DEFAULT_MODEL_SELECTION };
+}
+
+export function setStoredModelSelection(provider: ProviderId, model: string): void {
+  try {
+    window.localStorage.setItem(PROVIDER_KEY, provider);
+    window.localStorage.setItem(MODEL_KEY, model);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function errorMessageForCode(code: string): string {
   switch (code) {
     case "unauthorized":
@@ -79,6 +149,14 @@ export function errorMessageForCode(code: string): string {
       return ptBR.error.timeout;
     case "network":
       return ptBR.error.network;
+    case "model_not_found":
+      return ptBR.error.model_not_found;
+    case "provider_not_configured":
+      return ptBR.error.provider_not_configured;
+    case "model_unavailable":
+      return ptBR.error.model_unavailable;
+    case "invalid_model":
+      return ptBR.error.invalid_model;
     default:
       return ptBR.error.internal;
   }
@@ -141,6 +219,19 @@ export async function listMessages(conversationId: string): Promise<Message[]> {
   return (await response.json()) as Message[];
 }
 
+export async function listModels(): Promise<ModelsResponse> {
+  try {
+    const response = await apiFetch("/api/models");
+    const body = (await response.json()) as ModelsResponse;
+    if (!body?.default || !Array.isArray(body.providers)) {
+      return FALLBACK_MODELS;
+    }
+    return body;
+  } catch {
+    return FALLBACK_MODELS;
+  }
+}
+
 export async function checkHealth(): Promise<void> {
   await fetch(`${API_URL}/api/health`, { cache: "no-store" });
 }
@@ -151,10 +242,16 @@ export interface ChatStreamHandlers {
   signal?: AbortSignal;
 }
 
+export interface ChatSelection {
+  provider: ProviderId;
+  model: string;
+}
+
 export async function streamChat(
   conversationId: string | null,
   message: string,
   handlers: ChatStreamHandlers,
+  selection: ChatSelection = DEFAULT_MODEL_SELECTION,
 ): Promise<void> {
   let response: Response;
   try {
@@ -165,7 +262,12 @@ export async function streamChat(
         "Content-Type": "application/json",
         Accept: "text/event-stream",
       },
-      body: JSON.stringify({ conversation_id: conversationId, message }),
+      body: JSON.stringify({
+        conversation_id: conversationId,
+        message,
+        provider: selection.provider,
+        model: selection.model,
+      }),
       signal: handlers.signal,
     });
   } catch (error) {
