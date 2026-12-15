@@ -15,7 +15,7 @@ REQUIRED_VARS = (
     "ALLOWED_ORIGIN",
 )
 
-DEFAULT_LLM_MODEL = "gemini-flash-3.8"
+DEFAULT_LLM_MODEL = "gemini-3.6-flash"
 
 
 class ConfigError(RuntimeError):
@@ -33,6 +33,7 @@ def load_config(env=None) -> SimpleNamespace:
         DATABASE_URL=env["DATABASE_URL"],
         DATABASE_URL_DIRECT=env.get("DATABASE_URL_DIRECT") or env["DATABASE_URL"],
         GEMINI_API_KEY=env["GEMINI_API_KEY"],
+        GROQ_API_KEY=env.get("GROQ_API_KEY", ""),
         LLM_MODEL=env.get("LLM_MODEL") or DEFAULT_LLM_MODEL,
         TAVILY_API_KEY=env["TAVILY_API_KEY"],
         APP_TOKEN=env["APP_TOKEN"],

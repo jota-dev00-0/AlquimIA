@@ -104,17 +104,31 @@ def build_graph(checkpointer, model=None, tools=None):
     return graph.compile(checkpointer=checkpointer)
 
 
-_graph = None
+_graphs: dict[str, object] = {}
 
 
-def get_graph():
-    """Compile the graph once per process with the shared Postgres checkpointer."""
-    global _graph
-    if _graph is None:
+def _graph_key(model_spec) -> str:
+    if model_spec is None:
+        return "default"
+    return f"{model_spec.provider}:{model_spec.model}"
+
+
+def get_graph(model_spec=None):
+    """Compile/reuse a graph per model spec with the shared Postgres checkpointer."""
+    global _graphs
+    key = _graph_key(model_spec)
+    if key not in _graphs:
         from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
         from ..db import get_pool
+        from .models import build_chat_model
 
         checkpointer = AsyncPostgresSaver(get_pool())
-        _graph = build_graph(checkpointer)
-    return _graph
+        model = build_chat_model(model_spec) if model_spec is not None else None
+        _graphs[key] = build_graph(checkpointer, model=model)
+    return _graphs[key]
+
+
+def reset_graphs():
+    global _graphs
+    _graphs = {}

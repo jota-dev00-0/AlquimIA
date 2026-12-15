@@ -1,11 +1,13 @@
-"""Retry helpers for Gemini 429 (rate limit) responses.
+"""Retry/error mapping helpers for model streaming.
 
-Waits are 2s, 4s and 8s with 0-1s jitter. Retries only happen before the first
-token of a turn is emitted; see ``routes/chat.py`` for the streaming integration.
+Retries 429s before the first token for the same selected model. Cross-model
+fallback is handled by the chat route.
 """
 
 import asyncio
 import random
+
+from .models import ModelSelectionError
 
 RETRY_DELAYS = (2.0, 4.0, 8.0)
 JITTER_MAX = 1.0
@@ -14,11 +16,17 @@ MAX_RETRIES = len(RETRY_DELAYS)
 RATE_LIMITED = "model_rate_limited"
 TIMEOUT = "timeout"
 INTERNAL = "internal"
+MODEL_NOT_FOUND = "model_not_found"
+PROVIDER_NOT_CONFIGURED = "provider_not_configured"
+MODEL_UNAVAILABLE = "model_unavailable"
 
 ERROR_MESSAGES = {
     RATE_LIMITED: "O limite do modelo foi atingido. Tente de novo em instantes.",
     TIMEOUT: "A resposta demorou demais. Tente de novo.",
     INTERNAL: "Algo deu errado. Tente de novo.",
+    MODEL_NOT_FOUND: "O modelo selecionado não está disponível. Escolha outro modelo.",
+    PROVIDER_NOT_CONFIGURED: "A chave deste provedor não está configurada.",
+    MODEL_UNAVAILABLE: "Nenhum modelo disponível no momento. Tente de novo em instantes.",
 }
 
 
@@ -33,14 +41,66 @@ def is_rate_limit_error(exc: BaseException) -> bool:
     return "429" in text or "rate limit" in text or "resource_exhausted" in text
 
 
+def is_not_found_error(exc: BaseException) -> bool:
+    status = getattr(exc, "status_code", None)
+    if status == 404:
+        return True
+    response = getattr(exc, "response", None)
+    if response is not None and getattr(response, "status_code", None) == 404:
+        return True
+    text = str(exc).lower()
+    return "404" in text or "not found" in text or "not_found" in text
+
+
+def is_server_error(exc: BaseException) -> bool:
+    status = getattr(exc, "status_code", None)
+    if isinstance(status, int) and status >= 500:
+        return True
+    response = getattr(exc, "response", None)
+    if response is not None:
+        status = getattr(response, "status_code", None)
+        if isinstance(status, int) and status >= 500:
+            return True
+    text = str(exc).lower()
+    return " 5" in f" {text}" or "internal server error" in text
+
+
+def is_timeout_error(exc: BaseException) -> bool:
+    return isinstance(exc, (TimeoutError, asyncio.TimeoutError))
+
+
+def is_provider_not_configured_error(exc: BaseException) -> bool:
+    if isinstance(exc, ModelSelectionError):
+        return exc.code == PROVIDER_NOT_CONFIGURED
+    text = str(exc).lower()
+    return "api key" in text and ("groq" in text or "provider" in text)
+
+
+def is_pre_first_token_fallback_error(exc: BaseException) -> bool:
+    return (
+        is_timeout_error(exc)
+        or is_rate_limit_error(exc)
+        or is_not_found_error(exc)
+        or is_server_error(exc)
+        or is_provider_not_configured_error(exc)
+    )
+
+
 def compute_delay(attempt: int, rng=random.random) -> float:
     return RETRY_DELAYS[attempt] + rng() * JITTER_MAX
 
 
 def map_exception(exc: BaseException) -> tuple[str, str]:
+    if isinstance(exc, ModelSelectionError):
+        code = exc.code if exc.code in ERROR_MESSAGES else INTERNAL
+        return code, ERROR_MESSAGES[code]
+    if is_provider_not_configured_error(exc):
+        return PROVIDER_NOT_CONFIGURED, ERROR_MESSAGES[PROVIDER_NOT_CONFIGURED]
+    if is_not_found_error(exc):
+        return MODEL_NOT_FOUND, ERROR_MESSAGES[MODEL_NOT_FOUND]
     if is_rate_limit_error(exc):
         return RATE_LIMITED, ERROR_MESSAGES[RATE_LIMITED]
-    if isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
+    if is_timeout_error(exc):
         return TIMEOUT, ERROR_MESSAGES[TIMEOUT]
     return INTERNAL, ERROR_MESSAGES[INTERNAL]
 
