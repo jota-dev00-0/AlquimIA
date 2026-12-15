@@ -1,20 +1,27 @@
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 
 import {
   ApiError,
   checkHealth,
   clearLastConversation,
   clearToken,
+  DEFAULT_MODEL_SELECTION,
+  FALLBACK_MODELS,
   errorMessageForCode,
   getLastConversation,
+  getStoredModelSelection,
   getToken,
   listConversations,
   listMessages,
+  listModels,
   setLastConversation,
+  setStoredModelSelection,
   setToken,
   streamChat,
   type Conversation,
   type Message,
+  type ModelsResponse,
+  type ProviderId,
   type Source,
 } from "./api/client";
 import type { SSEEvent } from "./api/sse";
@@ -36,6 +43,12 @@ interface State {
   error: string | null;
   lastUserText: string | null;
   drawerOpen: boolean;
+}
+
+interface ModelState {
+  providers: ModelsResponse["providers"];
+  provider: ProviderId;
+  model: string;
 }
 
 type Action =
@@ -63,6 +76,15 @@ function initialState(): State {
     error: null,
     lastUserText: null,
     drawerOpen: false,
+  };
+}
+
+function initialModelState(): ModelState {
+  const stored = getStoredModelSelection();
+  return {
+    providers: FALLBACK_MODELS.providers,
+    provider: stored.provider ?? DEFAULT_MODEL_SELECTION.provider,
+    model: stored.model ?? DEFAULT_MODEL_SELECTION.model,
   };
 }
 
@@ -283,8 +305,11 @@ function toChatMessages(messages: Message[]): ChatMessage[] {
 
 export default function App() {
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
+  const [modelState, setModelState] = useState<ModelState>(initialModelState);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const modelRef = useRef(modelState);
+  modelRef.current = modelState;
 
   function handleApiError(error: unknown): void {
     if (error instanceof ApiError && error.code === "unauthorized") {
@@ -302,6 +327,28 @@ export default function App() {
     void checkHealth().catch(() => {
       // Warm-up only: failures are ignored on purpose.
     });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    listModels()
+      .then((catalog) => {
+        if (cancelled) return;
+        const stored = getStoredModelSelection();
+        const providerExists = catalog.providers.some((p) => p.id === stored.provider);
+        const provider = providerExists ? stored.provider : catalog.default.provider;
+        const providerEntry = catalog.providers.find((p) => p.id === provider) ?? catalog.providers[0];
+        const modelExists = providerEntry?.models.some((m) => m.id === stored.model);
+        const model = modelExists ? stored.model : (provider === catalog.default.provider ? catalog.default.model : providerEntry?.models[0]?.id ?? DEFAULT_MODEL_SELECTION.model);
+        setModelState({ providers: catalog.providers, provider, model });
+        setStoredModelSelection(provider, model);
+      })
+      .catch(() => {
+        // fallback embedded catalog already set
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -371,15 +418,21 @@ export default function App() {
     dispatch(echoUser ? { type: "send", text } : { type: "retry" });
     const timer = window.setTimeout(() => dispatch({ type: "waking" }), 3000);
     try {
+      const selection = { provider: modelRef.current.provider, model: modelRef.current.model };
       await streamChat(conversationId, text, {
         onFirstByte: () => window.clearTimeout(timer),
         onEvent: (event) => dispatch({ type: "event", event }),
-      });
+      }, selection);
     } catch (error) {
       handleApiError(error);
     } finally {
       window.clearTimeout(timer);
     }
+  }
+
+  function handleModelChange(provider: ProviderId, model: string): void {
+    setModelState((current) => ({ ...current, provider, model }));
+    setStoredModelSelection(provider, model);
   }
 
   async function openConversation(id: string): Promise<void> {
@@ -452,6 +505,10 @@ export default function App() {
           onSend={(text) =>
             void runStream(text, stateRef.current.conversationId, true)
           }
+          providers={modelState.providers}
+          provider={modelState.provider}
+          model={modelState.model}
+          onModelChange={handleModelChange}
         />
       </main>
     </div>
