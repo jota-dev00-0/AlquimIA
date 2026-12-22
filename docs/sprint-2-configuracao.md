@@ -65,10 +65,10 @@ O setup é uma operação administrativa explícita: cria Objetivos, Metas e Tar
 Para o spike exigido na Vercel:
 
 1. Publique o backend e configure as variáveis locais no ambiente correspondente da Vercel. O `.env` ignorado pelo Git não é enviado por um push.
-2. Ative temporariamente `ENABLE_NOTION_SPIKE=true` no backend e faça novo deploy.
+2. A rota administrativa exige o `APP_TOKEN`, não é oferecida ao modelo e usa somente os nomes fixos de validação. Não exige uma flag adicional.
 3. Envie um POST autenticado com o `APP_TOKEN` para `/api/integrations/notion/spike`. Essa operação administrativa cria/reutiliza os três bancos e duas páginas de teste: “Validação Sprint 2 — Objetivo” e “Validação Sprint 2 — Meta”. A segunda terá relação com a primeira. Não cria eventos.
 4. Confirme que a resposta informa `environment=vercel` e que a relação foi validada. O resultado também fica em `app_settings`, chave `notion_spike`.
-5. Desative `ENABLE_NOTION_SPIKE` e publique novamente. A rota passa a retornar 404.
+5. Repetições reutilizam os bancos e as páginas fixas; a operação não recebe conteúdo arbitrário do cliente.
 
 Domínio informado: https://alquimia-backend.vercel.app/ . Nesta sessão o health retornou 200; o código local ainda não foi publicado por este agente.
 

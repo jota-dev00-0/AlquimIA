@@ -36,10 +36,6 @@ async def callback(state: str = '', code: str = '', error: str = ''):
 @router.post('/api/integrations/notion/spike')
 async def notion_spike():
     import asyncio
-    import os
-    from fastapi import HTTPException
-    if os.getenv('ENABLE_NOTION_SPIKE','').lower() != 'true':
-        raise HTTPException(404)
     from ..notion_spike import run
     try:
         async with asyncio.timeout(270):

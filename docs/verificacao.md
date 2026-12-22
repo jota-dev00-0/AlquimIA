@@ -40,7 +40,7 @@ pendente de credenciais reais de Vercel/Supabase.
 
 ## Sprint 2 — roteiro de aceite ainda pendente no deploy
 
-1. Configurar variáveis no backend, migrar e executar o spike Notion autenticado; desabilitar o spike após a validação.
+1. Configurar variáveis no backend, migrar e executar o spike Notion autenticado.
 2. Abrir Conexões e conectar Google. Conferir e-mail, recarregar e verificar renovação após expiração do access token.
 3. Habilitar as duas flags de teste, aprovar uma ação falsa duas vezes e rejeitar outra. Recarregar e conferir persistência. Sem flag no backend, POST `/api/actions/test` deve retornar 404.
 4. Pedir um evento com horário e duração, conferir prévia, aprovar e abrir o link. Aprovação repetida não deve duplicar. Rejeitar outro e conferir ausência no calendário.
