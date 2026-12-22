@@ -1,9 +1,31 @@
 """Small official Notion API adapter, imported only by integration paths."""
 import asyncio
 import os
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from .google_oauth import IntegrationError
 
 VERSION='2025-09-03'
+
+class NotionError(IntegrationError):
+    def __init__(self, code, retry_after=0):
+        super().__init__(code)
+        self.retry_after=retry_after
+
+def retry_delay(value):
+    try:
+        return max(0, float(value))
+    except (ValueError, TypeError):
+        try:
+            return max(0, (parsedate_to_datetime(value)-datetime.now(timezone.utc)).total_seconds())
+        except (ValueError, TypeError, OverflowError):
+            return 0
+
+async def retry_pause(exc, attempt):
+    import httpx
+    if attempt==3 or (not isinstance(exc,httpx.TransportError) and not (isinstance(exc,NotionError) and exc.code=='notion_unavailable')):
+        raise exc
+    await asyncio.sleep(max(2**attempt,getattr(exc,'retry_after',0)))
 
 def rich(text):
     return [{'type':'text','text':{'content':text}}] if text else []
@@ -17,7 +39,17 @@ async def request(method,path,body=None):
         response=await client.request(method,'https://api.notion.com/v1/'+path,json=body)
     if response.status_code>=400:
         # Do not expose provider response bodies or request headers.
-        raise IntegrationError('notion_not_configured' if response.status_code in (401,403,404) else 'notion_unavailable')
+        if response.status_code == 401:
+            code = 'notion_auth_invalid'
+        elif response.status_code == 403:
+            code = 'notion_access_denied'
+        elif response.status_code == 404:
+            code = 'notion_resource_not_found'
+        elif response.status_code == 429 or response.status_code >= 500:
+            code = 'notion_unavailable'
+        else:
+            code = 'notion_invalid_request'
+        raise NotionError(code,retry_delay(response.headers.get('Retry-After')))
     return response.json()
 
 async def find_database(parent,title):
@@ -39,9 +71,8 @@ async def ensure_database(parent,title,properties):
             found=await find_database(parent,title)
             if found: return found
             return await request('POST','databases',{'parent':{'type':'page_id','page_id':parent},'title':rich(title),'initial_data_source':{'properties':properties}})
-        except Exception:
-            if attempt==3: raise
-            await asyncio.sleep(2**attempt)
+        except Exception as exc:
+            await retry_pause(exc,attempt)
 
 async def find_page(source,key):
     data=await request('POST',f'data_sources/{source}/query',{'filter':{'property':'Chave','rich_text':{'equals':key}},'page_size':1})
@@ -53,6 +84,5 @@ async def ensure_page(source,key,properties):
             found=await find_page(source,key)
             if found: return found
             return await request('POST','pages',{'parent':{'type':'data_source_id','data_source_id':source},'properties':{**properties,'Chave':{'rich_text':rich(key)}}})
-        except Exception:
-            if attempt==3: raise
-            await asyncio.sleep(2**attempt)
+        except Exception as exc:
+            await retry_pause(exc,attempt)
