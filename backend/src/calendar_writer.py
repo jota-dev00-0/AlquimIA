@@ -3,11 +3,21 @@ import asyncio
 from zoneinfo import ZoneInfo
 from uuid import UUID
 from .action_models import CalendarEvent
+from . import action_repository as repo
 from .google_oauth import access_token, IntegrationError
 
 async def create_event(action):
     import httpx
     event=CalendarEvent.model_validate(action['payload'])
+    # Approval holds the calendar lock, including across distinct proposals.
+    previous = await repo.query(
+        "select payload,result from pending_actions where kind='calendar_event' "
+        "and status='approved' and id<>%s order by created_at", (action['id'],), many=True)
+    for candidate in previous:
+        saved = CalendarEvent.model_validate(candidate['payload'])
+        if (saved.title == event.title and saved.start == event.start
+                and saved.end == event.end and candidate['result'].get('items')):
+            return candidate['result']
     token,_=await access_token()
     event_id=UUID(str(action['id'])).hex
     zone=ZoneInfo('America/Sao_Paulo')

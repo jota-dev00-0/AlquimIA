@@ -40,11 +40,15 @@ async def reject(action_id: UUID):
 
 @router.post('/api/actions/{action_id}/approve')
 async def approve(action_id: UUID):
+    existing = await repo.get(action_id)
+    if not existing:
+        raise HTTPException(404)
+    lock_key = 'calendar:primary' if existing['kind'] == 'calendar_event' else str(action_id)
     # Transaction-scoped lock remains valid with transaction poolers. It also
     # prevents a stale-worker retry from overlapping the original worker.
     async with await AsyncConnection.connect(settings.DATABASE_URL, autocommit=True, prepare_threshold=None, row_factory=dict_row, connect_timeout=10) as conn:
         async with conn.transaction():
-            cur=await conn.execute('select pg_try_advisory_xact_lock(hashtextextended(%s,0)) as locked',(str(action_id),))
+            cur=await conn.execute('select pg_try_advisory_xact_lock(hashtextextended(%s,0)) as locked',(lock_key,))
             locked=(await cur.fetchone())['locked']
             if not locked:
                 action=await repo.get(action_id)

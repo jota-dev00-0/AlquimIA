@@ -96,6 +96,8 @@ async def test_calendar_conflict_recovers_same_event(monkeypatch):
     calls=[]
     async def token(): return ('test','me@example.com')
     monkeypatch.setattr(writer,'access_token',token)
+    async def previous(*args, **kwargs): return []
+    monkeypatch.setattr(writer.repo,'query',previous)
     def handler(request):
         calls.append(request.method)
         if request.method=='POST': return httpx.Response(409)
@@ -148,3 +150,16 @@ async def test_spike_error_classification(monkeypatch,code,status):
     response=await endpoint()
     assert response.status_code==status
     assert response.headers['cache-control']=='no-store'
+
+
+@pytest.mark.asyncio
+async def test_distinct_proposals_reuse_identical_calendar_event(monkeypatch):
+    from src import calendar_writer as writer
+    payload={'title':'Reunião','start':'2026-12-23T09:00:00-03:00','end':'2026-12-23T10:00:00-03:00'}
+    saved_result={'items':[{'id':'existing','url':'https://calendar.google.com/event'}]}
+    async def previous(*args, **kwargs):
+        return [{'payload':dict(payload,start='2026-12-23T12:00:00+00:00',end='2026-12-23T13:00:00+00:00'),'result':saved_result}]
+    async def forbidden(): raise AssertionError('Duplicate attempted Google access')
+    monkeypatch.setattr(writer.repo,'query',previous)
+    monkeypatch.setattr(writer,'access_token',forbidden)
+    assert await writer.create_event({'id':'00000000-0000-0000-0000-000000000001','payload':payload}) == saved_result
