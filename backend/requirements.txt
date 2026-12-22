@@ -5,3 +5,5 @@ langgraph-checkpoint-postgres==3.3.0
 psycopg[binary,pool]==3.3.10
 tavily-python==0.8.5
 langchain-groq==1.1.2
+httpx==0.29.0
+cryptography==51.0.1

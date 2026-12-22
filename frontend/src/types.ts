@@ -10,4 +10,5 @@ export interface ChatMessage {
   content: string;
   sources?: Source[];
   pending?: boolean;
+  actions?: import("./components/ActionCard").PendingAction[];
 }

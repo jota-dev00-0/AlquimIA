@@ -26,7 +26,7 @@ def connect_dsn() -> str:
 
 
 def migration_sql() -> str:
-    return INIT_SQL.read_text(encoding="utf-8")
+    return "\n".join(path.read_text(encoding="utf-8") for path in sorted(MIGRATIONS_DIR.glob("*.sql")))
 
 
 def apply_sql(conninfo: str, sql: str | None = None) -> None:

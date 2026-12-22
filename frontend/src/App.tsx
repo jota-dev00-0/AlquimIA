@@ -25,6 +25,7 @@ import {
   type Source,
 } from "./api/client";
 import type { SSEEvent } from "./api/sse";
+import { Connections } from "./components/Connections";
 import { Composer } from "./components/Composer";
 import { ConversationList } from "./components/ConversationList";
 import { MessageList } from "./components/MessageList";
@@ -188,11 +189,20 @@ function reduceEvent(state: State, event: SSEEvent): State {
       }
       return { ...state, messages };
     }
+    case "action": {
+      const messages = [...state.messages];
+      const index = lastAssistantIndex(messages);
+      if (index !== -1) {
+        const action = data as unknown as import("./components/ActionCard").PendingAction;
+        messages[index] = { ...messages[index], actions: [...(messages[index].actions ?? []), action] };
+      }
+      return { ...state, messages };
+    }
     case "done": {
       const messages = [...state.messages];
       const index = lastAssistantIndex(messages);
       if (index !== -1) {
-        messages[index] = { ...messages[index], pending: false };
+        messages[index] = { ...messages[index], pending: false, id: typeof data.message_id === "string" ? data.message_id : messages[index].id };
       }
       return { ...state, messages, status: "done", showWaking: false };
     }
@@ -300,16 +310,24 @@ function toChatMessages(messages: Message[]): ChatMessage[] {
     role: message.role === "user" ? "user" : "assistant",
     content: message.content,
     sources: message.sources ?? undefined,
+    actions: message.actions ?? [],
   }));
 }
 
 export default function App() {
+  const [connectionsOpen, setConnectionsOpen] = useState(window.location.hash === "#connections");
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
   const [modelState, setModelState] = useState<ModelState>(initialModelState);
   const stateRef = useRef(state);
   stateRef.current = state;
   const modelRef = useRef(modelState);
   modelRef.current = modelState;
+
+  useEffect(() => {
+    const sync = () => setConnectionsOpen(window.location.hash === '#connections');
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
 
   function handleApiError(error: unknown): void {
     if (error instanceof ApiError && error.code === "unauthorized") {
@@ -492,7 +510,9 @@ export default function App() {
             ☰
           </button>
           <h1 className="chat__title">{ptBR.app.title}</h1>
+          <button onClick={() => { setConnectionsOpen(!connectionsOpen); window.location.hash = connectionsOpen ? '' : 'connections'; }}>{connectionsOpen ? ptBR.connections.back : ptBR.connections.title}</button>
         </header>
+        {connectionsOpen ? <Connections /> : <>
         <MessageList
           messages={state.messages}
           status={state.status}
@@ -510,6 +530,7 @@ export default function App() {
           model={modelState.model}
           onModelChange={handleModelChange}
         />
+        </>}
       </main>
     </div>
   );

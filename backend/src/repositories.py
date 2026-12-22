@@ -74,7 +74,9 @@ async def list_messages(conversation_id: str) -> list[dict]:
     async with pool.connection() as conn:
         async with conn.cursor() as cur:
             await cur.execute(
-                "select id, role, content, sources, created_at from messages "
+                "select id, role, content, sources, created_at, "
+                "coalesce((select jsonb_agg(to_jsonb(a) order by a.created_at) from pending_actions a "
+                "where a.message_id=messages.id and a.status<>'preparing'),'[]'::jsonb) as actions from messages "
                 "where conversation_id = %s order by created_at asc",
                 (conversation_id,),
             )

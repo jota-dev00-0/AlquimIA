@@ -6,6 +6,7 @@ import json
 import logging
 
 from fastapi import APIRouter
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, StreamingResponse
 from langchain_core.messages import HumanMessage, ToolMessage
 from pydantic import BaseModel, Field
@@ -36,7 +37,7 @@ class ChatRequest(BaseModel):
 
 
 def sse(event: str, data: dict) -> str:
-    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+    return f"event: {event}\ndata: {json.dumps(jsonable_encoder(data), ensure_ascii=False)}\n\n"
 
 
 def _error_payload(code: str, message: str) -> dict:
@@ -74,6 +75,11 @@ async def graph_events(graph, turn_input, config):
         turn_input, config, stream_mode="messages"
     ):
         if isinstance(chunk, ToolMessage):
+            artifact=getattr(chunk, 'artifact', None)
+            if isinstance(artifact, dict) and artifact.get('kind') in ('notion_plan','calendar_event'):
+                yield ('proposal', artifact)
+            elif getattr(chunk, 'name', '') in ('propose_notion_plan','propose_calendar_event'):
+                yield ('error', {'code':'invalid_proposal','message':'A proposta é inválida. Confira os dados e tente novamente.'})
             found = sources_from_artifact(getattr(chunk, "artifact", None))
             if found:
                 yield ("sources", found)
@@ -91,6 +97,7 @@ async def stream_turn(graph, conversation_id: str, message: str, model_specs=Non
     turn_input = {"messages": [HumanMessage(content=message)]}
     specs = list(model_specs) if model_specs else [None]
 
+    proposals: list[dict] = []
     parts: list[str] = []
     sources: list[dict] = []
     emitted_any = False
@@ -158,6 +165,10 @@ async def stream_turn(graph, conversation_id: str, message: str, model_specs=Non
                         break
                     yield sse("error", value)
                     return
+                if event_name == 'proposal':
+                    proposals.append(value)
+                    first_token_seen = True
+                    continue
                 if event_name == "sources":
                     merge_sources(sources, value)
                     continue
@@ -203,6 +214,17 @@ async def stream_turn(graph, conversation_id: str, message: str, model_specs=Non
         )
         await repositories.touch_conversation(conversation_id)
         message_id = str(saved["id"]) if isinstance(saved, dict) else str(saved)
+        if proposals:
+            from ..proposal_service import persist
+            from ..google_oauth import IntegrationError
+            try:
+                actions = await persist(proposals, conversation_id, message_id)
+            except Exception as exc:
+                code = exc.code if isinstance(exc, IntegrationError) else 'invalid_proposal'
+                yield sse('error', {'code':code, 'message':'Não foi possível preparar a proposta. Verifique a configuração e os dados.'})
+                return
+            for action in actions:
+                yield sse('action', action)
         yield sse("done", {"message_id": message_id})
         return
 

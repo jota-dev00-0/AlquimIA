@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 
+import { ActionCard } from "./ActionCard";
 import { ptBR } from "../i18n/pt-BR";
 import type { ChatMessage, ChatStatus } from "../types";
 
@@ -41,6 +42,7 @@ export function MessageList({
           className={`message message--${message.role}`}
         >
           <p className="message__text">{message.content}</p>
+          {message.actions?.map(action => <ActionCard key={action.id} action={action} />)}
           {message.sources && message.sources.length > 0 ? (
             <div className="sources">
               <h3 className="sources__title">{ptBR.sources.title}</h3>

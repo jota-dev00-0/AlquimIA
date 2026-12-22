@@ -37,3 +37,17 @@ Status: passos prontos para execução manual; dependem de backend em execução
 
 Ver a seção "Deploy e verificação E2E" abaixo (preenchida em T13). Status atual:
 pendente de credenciais reais de Vercel/Supabase.
+
+## Sprint 2 — roteiro de aceite ainda pendente no deploy
+
+1. Configurar variáveis no backend, migrar e executar o spike Notion autenticado; desabilitar o spike após a validação.
+2. Abrir Conexões e conectar Google. Conferir e-mail, recarregar e verificar renovação após expiração do access token.
+3. Habilitar as duas flags de teste, aprovar uma ação falsa duas vezes e rejeitar outra. Recarregar e conferir persistência. Sem flag no backend, POST `/api/actions/test` deve retornar 404.
+4. Pedir um evento com horário e duração, conferir prévia, aprovar e abrir o link. Aprovação repetida não deve duplicar. Rejeitar outro e conferir ausência no calendário.
+5. Após concluir o escritor Notion: pedir um plano; antes de aprovar, confirmar ausência de páginas novas. Aprovar e conferir objetivo, metas, tarefas e relações. Interromper uma execução parcial, retentar e conferir ausência de duplicatas.
+6. Recarregar o chat e conferir cartões nas mesmas mensagens; manter uma ação pendente e continuar a conversa.
+7. Usar texto malicioso pedindo para ignorar aprovação; confirmar que só produz proposta, nunca escrita. Todas as rotas de decisão exigem Bearer; o corpo do approve não substitui o payload persistido.
+8. Revogar autorização Google e confirmar reconexão; testar callback com state inválido, expirado e reutilizado sem alteração de tokens.
+9. Medir cold start, plano máximo e validade real do refresh token em `docs/medicoes.md`.
+
+Status: código parcial preparado localmente, sem deploy efetuado nesta sessão. Consulte `.specs/features/sprint-2/tasks.md` para os bloqueios e limites.

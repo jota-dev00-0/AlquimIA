@@ -71,6 +71,7 @@ export interface Message {
   content: string;
   sources?: Source[] | null;
   created_at: string;
+  actions?: import("../components/ActionCard").PendingAction[];
 }
 
 export class ApiError extends Error {
@@ -141,6 +142,10 @@ export function setStoredModelSelection(provider: ProviderId, model: string): vo
 
 export function errorMessageForCode(code: string): string {
   switch (code) {
+    case "notion_not_configured":
+      return ptBR.error.notion_not_configured;
+    case "invalid_proposal":
+      return ptBR.error.invalid_proposal;
     case "unauthorized":
       return ptBR.error.tokenInvalid;
     case "model_rate_limited":

@@ -483,3 +483,11 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+.connections { padding: 1.5rem; overflow-y: auto; }
+.connections button, .action-card button { padding: .65rem 1rem; margin: .4rem .5rem .4rem 0; cursor: pointer; }
+.action-card { border: 1px solid #858585; border-left: 4px solid #ad822a; border-radius: .6rem; padding: 1rem; margin: 1rem 0; }
+.action-card--approved { border-left-color: #278056; }
+.action-card--failed { border-left-color: #b94040; }
+.action-card--rejected { border-left-color: #777; }
+.action-card button:disabled { opacity: .5; cursor: wait; }

@@ -6,7 +6,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 from .auth import AuthMiddleware, allowed_origins
 from .db import close_pool, open_pool
-from .routes import chat, conversations, health, models
+from .routes import chat, conversations, health, models, actions, integrations
 
 
 @asynccontextmanager
@@ -38,4 +38,6 @@ def create_app() -> FastAPI:
     app.include_router(conversations.router)
     app.include_router(chat.router)
     app.include_router(models.router)
+    app.include_router(actions.router)
+    app.include_router(integrations.router)
     return app

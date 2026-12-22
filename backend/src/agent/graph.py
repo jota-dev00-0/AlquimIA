@@ -13,6 +13,7 @@ from langgraph.prebuilt import ToolNode
 from ..config import settings
 from .prompts import build_system_prompt
 from .tools import web_search
+from .proposals import propose_notion_plan, propose_calendar_event
 
 MAX_TOOL_CYCLES = 3
 LIMIT_LINE = "\n\nAtingi o limite de 3 buscas nesta resposta."
@@ -92,7 +93,7 @@ def should_continue(state) -> str:
 
 
 def build_graph(checkpointer, model=None, tools=None):
-    tools = list(tools) if tools is not None else [web_search]
+    tools = list(tools) if tools is not None else [web_search, propose_notion_plan, propose_calendar_event]
     llm = model if model is not None else get_model()
 
     graph = StateGraph(MessagesState)
@@ -100,7 +101,14 @@ def build_graph(checkpointer, model=None, tools=None):
     graph.add_node("tools", ToolNode(tools))
     graph.set_entry_point("agent")
     graph.add_conditional_edges("agent", should_continue, {"tools": "tools", END: END})
-    graph.add_edge("tools", "agent")
+    def after_tools(state):
+        for message in reversed(state['messages']):
+            if not isinstance(message, ToolMessage):
+                break
+            if message.name in ('propose_notion_plan','propose_calendar_event'):
+                return END
+        return 'agent'
+    graph.add_conditional_edges('tools', after_tools, {'agent':'agent', END:END})
     return graph.compile(checkpointer=checkpointer)
 
 
