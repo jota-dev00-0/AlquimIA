@@ -34,7 +34,7 @@ async def request(method,path,body=None):
     import httpx
     token=os.getenv('NOTION_TOKEN')
     if not token:
-        raise IntegrationError('notion_not_configured')
+        raise IntegrationError('notion_token_missing')
     async with httpx.AsyncClient(timeout=20,headers={'Authorization':'Bearer '+token,'Notion-Version':VERSION}) as client:
         response=await client.request(method,'https://api.notion.com/v1/'+path,json=body)
     if response.status_code>=400:

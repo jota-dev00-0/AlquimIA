@@ -37,7 +37,6 @@ async def callback(state: str = '', code: str = '', error: str = ''):
 async def notion_spike():
     import asyncio
     import logging
-    from .. import action_repository as repo
     from ..google_oauth import IntegrationError
     from ..notion_api import NotionError
     from ..notion_spike import run
@@ -51,15 +50,11 @@ async def notion_spike():
         return JSONResponse({'error':{'code':exc.code,'message':'A API do Notion recusou uma solicitação. Confira integração, acesso à página e schema.'}},status_code=status,headers={'Cache-Control':'no-store'})
     except IntegrationError as exc:
         logger.warning('notion spike failed: %s', exc.code)
-        status = 503 if exc.code in ('notion_not_configured','notion_unavailable') else 424
+        status = 503 if exc.code == 'notion_unavailable' else (500 if exc.code in ('notion_token_missing','notion_parent_missing','notion_parent_invalid','notion_not_configured') else 424)
         return JSONResponse({'error':{'code':exc.code,'message':'Confira as variáveis e permissões da integração Notion.'}},status_code=status,headers={'Cache-Control':'no-store'})
     except TimeoutError:
         logger.warning('notion spike failed: timeout')
         return JSONResponse({'error':{'code':'notion_spike_timeout','message':'A validação excedeu o tempo limite.'}},status_code=504,headers={'Cache-Control':'no-store'})
     except Exception as exc:
-        logger.exception('notion spike internal failure: %s', type(exc).__name__)
-        try:
-            await repo.save_setting('notion_spike_diagnostic', {'error':type(exc).__name__})
-        except Exception:
-            pass
+        logger.error('notion spike internal failure: %s', type(exc).__name__)
         return JSONResponse({'error':{'code':'notion_spike_internal','message':'Falha interna. Consulte os logs do backend na Vercel pelo horário da solicitação.'}},status_code=500,headers={'Cache-Control':'no-store'})

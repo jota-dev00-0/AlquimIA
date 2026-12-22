@@ -11,8 +11,13 @@ def schema():
     return {'Nome':{'title':{}},'Chave':{'rich_text':{}},'Status':{'select':{'options':[{'name':n} for n in ['Pendente','Em andamento','Concluído']]}}}
 
 async def setup():
-    try: parent=str(UUID(os.environ['NOTION_PARENT_PAGE_ID']))
-    except (KeyError,ValueError): raise IntegrationError('notion_not_configured') from None
+    raw_parent = os.getenv('NOTION_PARENT_PAGE_ID', '').strip()
+    if not raw_parent:
+        raise IntegrationError('notion_parent_missing')
+    try:
+        parent = str(UUID(raw_parent))
+    except ValueError:
+        raise IntegrationError('notion_parent_invalid') from None
     await request('GET','pages/'+parent)
     async with get_pool().connection() as conn:
         async with conn.transaction():

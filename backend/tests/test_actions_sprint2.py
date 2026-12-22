@@ -136,3 +136,15 @@ async def test_invalid_callback_does_not_access_db(monkeypatch):
         response=await client.get('/api/oauth/google/callback?state=invalid&code=invalid')
         assert response.status_code==303
         assert 'google=error' in response.headers['location']
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('code,status', [('notion_token_missing',500),('notion_parent_invalid',500),('notion_unavailable',503),('notion_schema_mismatch',424)])
+async def test_spike_error_classification(monkeypatch,code,status):
+    from src import notion_spike
+    from src.google_oauth import IntegrationError
+    from src.routes.integrations import notion_spike as endpoint
+    async def fail(): raise IntegrationError(code)
+    monkeypatch.setattr(notion_spike,'run',fail)
+    response=await endpoint()
+    assert response.status_code==status
+    assert response.headers['cache-control']=='no-store'
