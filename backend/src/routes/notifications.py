@@ -1,6 +1,7 @@
 import os
+import asyncio
 from datetime import datetime, timezone
-from fastapi import APIRouter, Request, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 from .. import notifications as notify, action_repository as repo
@@ -50,7 +51,7 @@ async def deliver(request: Request):
 
 
 @router.post('/api/discord/interactions')
-async def interaction(request: Request, background: BackgroundTasks):
+async def interaction(request: Request):
     body = await request.body()
     if len(body) > 65536 or not notify.verify_discord(request.headers.get('x-signature-timestamp', ''),
                                                    request.headers.get('x-signature-ed25519', ''), body):
@@ -68,7 +69,14 @@ async def interaction(request: Request, background: BackgroundTasks):
         command = data['data']['name']
         if command not in ('resumo', 'capacidade', 'perguntar'): raise HTTPException(400)
         question = next((str(o.get('value', '')) for o in data['data'].get('options', []) if o.get('name') == 'texto'), '')
-        background.add_task(notify.discord_followup, app_id, data['token'], command, question)
-        return {'type': 5, 'data': {'flags': 64}}
+        try:
+            # Discord requires the initial response within three seconds.
+            async with asyncio.timeout(2.2):
+                text = await notify.discord_answer(command, question)
+        except TimeoutError:
+            text = 'A consulta demorou demais. Tente novamente ou use o chat do PWA.'
+        except Exception:
+            text = 'Não consegui consultar os dados agora. Confira o PWA e tente novamente.'
+        return {'type': 4, 'data': {'content': text[:1900], 'flags': 64, 'allowed_mentions': {'parse': []}}}
     except (KeyError, ValueError, TypeError):
         raise HTTPException(400) from None

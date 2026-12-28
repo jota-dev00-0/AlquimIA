@@ -62,3 +62,24 @@ def test_push_endpoint_validation():
     assert notifications.valid_push_endpoint('https://fcm.googleapis.com/fcm/send/test')
     assert not notifications.valid_push_endpoint('https://localhost/private')
     assert not notifications.valid_push_endpoint('https://fcm.googleapis.com.evil.test/')
+
+
+@pytest.mark.asyncio
+async def test_discord_answers_directly(monkeypatch):
+    from src.routes.notifications import interaction
+    import json
+    class Request:
+        headers = {}
+        async def body(self):
+            return json.dumps({'type': 2, 'application_id': 'app', 'user': {'id': 'owner'},
+                'data': {'name': 'capacidade'}}).encode()
+    monkeypatch.setenv('DISCORD_USER_ID', 'owner')
+    monkeypatch.setenv('DISCORD_APPLICATION_ID', 'app')
+    monkeypatch.setattr(notifications, 'verify_discord', lambda *args: True)
+    async def answer(command, question):
+        assert command == 'capacidade'
+        return 'Capacidade de hoje: 4 tarefas.'
+    monkeypatch.setattr(notifications, 'discord_answer', answer)
+    response = await interaction(Request())
+    assert response['type'] == 4
+    assert response['data']['content'] == 'Capacidade de hoje: 4 tarefas.'

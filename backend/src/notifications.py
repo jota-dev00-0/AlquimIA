@@ -101,14 +101,13 @@ def verify_discord(timestamp, signature, body):
         return False
 
 
-async def discord_followup(application_id, token, command, question=""):
-    import httpx
+async def discord_answer(command, question=""):
     if command == 'resumo':
-        text = await summary()
-    elif command == 'capacidade':
+        return await summary()
+    if command == 'capacidade':
         row = await repo.query('select capacity from checkins where day=%s', (today(),))
-        text = f"Capacidade de hoje: {row['capacity']} tarefas." if row else 'Faça o check-in no PWA.'
-    elif command == 'perguntar':
+        return f"Capacidade de hoje: {row['capacity']} tarefas." if row else 'Faça o check-in no PWA.'
+    if command == 'perguntar':
         from .agent.models import build_chat_model, resolve_selection
         from .agent.graph import extract_text
         from langchain_core.messages import SystemMessage, HumanMessage
@@ -116,10 +115,5 @@ async def discord_followup(application_id, token, command, question=""):
         reply = await build_chat_model(resolve_selection()).ainvoke([
             SystemMessage(content='Responda em português. Você só fornece orientação. Nenhuma escrita externa está disponível. Resumo diário: ' + context),
             HumanMessage(content=question[:2000])])
-        text = extract_text(reply.content) or 'Sem resposta.'
-    else:
-        text = 'Comando desconhecido.'
-    async with httpx.AsyncClient(timeout=20) as client:
-        response = await client.patch(f'https://discord.com/api/v10/webhooks/{application_id}/{token}/messages/@original',
-            json={'content': text[:1900], 'allowed_mentions': {'parse': []}})
-        response.raise_for_status()
+        return extract_text(reply.content) or 'Sem resposta.'
+    return 'Comando desconhecido.'
