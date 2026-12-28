@@ -1,0 +1,21 @@
+name: Resumo diário
+on:
+  schedule:
+    - cron: '0 10 * * *'
+  workflow_dispatch:
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enviar resumo
+        env:
+          ENDPOINT: ${{ secrets.ROUTINE_ENDPOINT }}
+          SECRET: ${{ secrets.ROUTINE_CRON_SECRET }}
+        run: |
+          test -n "$ENDPOINT" && test -n "$SECRET"
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            SCHEDULED_AT="$(date -u +%Y-%m-%d)T10:00:00Z"
+          else
+            SCHEDULED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          fi
+          curl --fail-with-body --silent --show-error --max-time 280 -X POST "$ENDPOINT/api/routine/deliver" -H "Authorization: Bearer $SECRET" -H "X-Scheduled-At: $SCHEDULED_AT"

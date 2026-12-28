@@ -23,6 +23,9 @@ async def execute(state):
     elif action['kind'] == 'notion_plan':
         from .notion_writer import create_plan
         result=await create_plan(action)
+    elif action['kind'] == 'notion_adjustment':
+        from .routine import apply_adjustment
+        result=await apply_adjustment(action)
     else:
         raise RuntimeError('not_configured')
     await repo.finish(action['id'], 'approved', result)

@@ -10,6 +10,7 @@ export default defineConfig({
       injectRegister: "auto",
       manifest: false,
       workbox: {
+        importScripts: ["/push-handler.js"],
         globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest}"],
         navigateFallback: "/index.html",
       },

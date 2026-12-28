@@ -25,6 +25,7 @@ import {
   type Source,
 } from "./api/client";
 import type { SSEEvent } from "./api/sse";
+import { Routine } from "./components/Routine";
 import { Connections } from "./components/Connections";
 import { Composer } from "./components/Composer";
 import { ConversationList } from "./components/ConversationList";
@@ -315,6 +316,7 @@ function toChatMessages(messages: Message[]): ChatMessage[] {
 }
 
 export default function App() {
+  const [routineOpen, setRoutineOpen] = useState(window.location.hash === "#routine");
   const [connectionsOpen, setConnectionsOpen] = useState(window.location.hash === "#connections");
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
   const [modelState, setModelState] = useState<ModelState>(initialModelState);
@@ -324,7 +326,7 @@ export default function App() {
   modelRef.current = modelState;
 
   useEffect(() => {
-    const sync = () => setConnectionsOpen(window.location.hash === '#connections');
+    const sync = () => { setConnectionsOpen(window.location.hash === '#connections'); setRoutineOpen(window.location.hash === '#routine'); };
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
   }, []);
@@ -510,9 +512,10 @@ export default function App() {
             ☰
           </button>
           <h1 className="chat__title">{ptBR.app.title}</h1>
+          <button onClick={() => { window.location.hash = routineOpen ? "" : "routine"; }}> {routineOpen ? "Voltar" : "Rotina"} </button>
           <button onClick={() => { setConnectionsOpen(!connectionsOpen); window.location.hash = connectionsOpen ? '' : 'connections'; }}>{connectionsOpen ? ptBR.connections.back : ptBR.connections.title}</button>
         </header>
-        {connectionsOpen ? <Connections /> : <>
+        {routineOpen ? <Routine /> : connectionsOpen ? <Connections /> : <>
         <MessageList
           messages={state.messages}
           status={state.status}

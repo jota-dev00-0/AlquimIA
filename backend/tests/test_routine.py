@@ -1,0 +1,64 @@
+from datetime import timedelta
+import time
+import pytest
+from src import routine, notifications
+
+
+@pytest.mark.parametrize('scores,count', [((1, 1, 1), 2), ((2, 3, 3), 4),
+    ((3, 4, 4), 4), ((4, 4, 4), 5), ((5, 5, 5), 5)])
+def test_capacity(scores, count):
+    assert routine.capacity(*scores) == count
+
+
+def test_scores_reject_invalid():
+    with pytest.raises(ValueError):
+        routine.Checkin(sleep=0, mood=3, energy=5)
+
+
+@pytest.mark.asyncio
+async def test_adjustment_is_preview_only(monkeypatch):
+    async def query(*args): return {'capacity': 2}
+    async def tasks(day):
+        return [{'id': str(i), 'title': str(i), 'date': day.isoformat()} for i in range(4)]
+    async def forbidden(*args): raise AssertionError('Unexpected Notion write')
+    monkeypatch.setattr(routine.repo, 'query', query)
+    monkeypatch.setattr(routine, 'tasks_for_day', tasks)
+    monkeypatch.setattr(routine, 'request', forbidden)
+    proposal = await routine.propose_adjustment()
+    assert len(proposal['changes']) == 2
+    assert proposal['changes'][0]['to'] == (routine.today()+timedelta(days=1)).isoformat()
+
+
+@pytest.mark.asyncio
+async def test_adjustment_retry_skips_already_applied(monkeypatch):
+    calls = []
+    async def request(method, path, body=None):
+        calls.append(method)
+        return {'properties': {'Data': {'date': {'start': '2026-12-24'}}}}
+    async def save(*args): pass
+    monkeypatch.setattr(routine, 'request', request)
+    monkeypatch.setattr(routine.repo, 'save_progress', save)
+    action = {'id': 'action', 'payload': {'changes': [{
+        'id': '00000000-0000-0000-0000-000000000001', 'from': '2026-12-23', 'to': '2026-12-24'}]}}
+    assert len((await routine.apply_adjustment(action))['done']) == 1
+    assert calls == ['GET']
+
+
+def test_discord_signature_and_cron(monkeypatch):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    key = Ed25519PrivateKey.generate()
+    monkeypatch.setenv('DISCORD_PUBLIC_KEY', key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex())
+    stamp = str(int(time.time()))
+    signature = key.sign(stamp.encode()+b'{}').hex()
+    assert notifications.verify_discord(stamp, signature, b'{}')
+    assert not notifications.verify_discord(stamp, signature, b'changed')
+    monkeypatch.setenv('ROUTINE_CRON_SECRET', 'test')
+    assert notifications.cron_authorized('Bearer test')
+    assert not notifications.cron_authorized('Bearer wrong')
+
+
+def test_push_endpoint_validation():
+    assert notifications.valid_push_endpoint('https://fcm.googleapis.com/fcm/send/test')
+    assert not notifications.valid_push_endpoint('https://localhost/private')
+    assert not notifications.valid_push_endpoint('https://fcm.googleapis.com.evil.test/')

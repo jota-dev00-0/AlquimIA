@@ -11,7 +11,7 @@ UNAUTHORIZED_BODY = {
     "error": {"code": "unauthorized", "message": "Token inválido ou ausente."}
 }
 
-PUBLIC_PATHS = ("/api/health", "/api/oauth/google/callback")
+PUBLIC_PATHS = ("/api/routine/deliver", "/api/discord/interactions", "/api/health", "/api/oauth/google/callback")
 
 
 def allowed_origins() -> list[str]:
