@@ -23,7 +23,7 @@ async def push_key():
 async def subscribe(data: Subscription):
     if not notify.valid_push_endpoint(data.endpoint) or not all(data.keys.get(k) for k in ('p256dh', 'auth')):
         raise HTTPException(400, 'Inscrição inválida.')
-    await repo.query('insert into push_subscriptions(endpoint,subscription) values(%s,%s) '
+    await repo.query('insert into alquimia_push_subscriptions(endpoint,subscription) values(%s,%s) '
                      'on conflict(endpoint) do update set subscription=excluded.subscription',
                      (data.endpoint, Jsonb(data.model_dump())))
     return {'saved': True}
@@ -31,7 +31,7 @@ async def subscribe(data: Subscription):
 
 @router.delete('/api/routine/push-subscription')
 async def unsubscribe(data: Subscription):
-    await repo.query('delete from push_subscriptions where endpoint=%s', (data.endpoint,))
+    await repo.query('delete from alquimia_push_subscriptions where endpoint=%s', (data.endpoint,))
     return {'deleted': True}
 
 

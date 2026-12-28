@@ -45,7 +45,7 @@ async def send_push(text):
     private = os.getenv('VAPID_PRIVATE_KEY')
     subject = os.getenv('VAPID_SUBJECT')
     if not private or not subject: raise IntegrationError('push_not_configured')
-    subscriptions = await repo.query('select endpoint,subscription from push_subscriptions', many=True)
+    subscriptions = await repo.query('select endpoint,subscription from alquimia_push_subscriptions', many=True)
     if not subscriptions: raise IntegrationError('push_no_subscriptions')
     for row in subscriptions:
         try:
@@ -54,7 +54,7 @@ async def send_push(text):
                 vapid_private_key=private, vapid_claims={'sub': subject}, timeout=15)
         except WebPushException as exc:
             if exc.response is not None and exc.response.status_code in (404, 410):
-                await repo.query('delete from push_subscriptions where endpoint=%s', (row['endpoint'],))
+                await repo.query('delete from alquimia_push_subscriptions where endpoint=%s', (row['endpoint'],))
             else: raise IntegrationError('push_unavailable') from None
 
 

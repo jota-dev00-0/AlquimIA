@@ -83,3 +83,19 @@ async def test_discord_answers_directly(monkeypatch):
     response = await interaction(Request())
     assert response['type'] == 4
     assert response['data']['content'] == 'Capacidade de hoje: 4 tarefas.'
+
+
+@pytest.mark.asyncio
+async def test_push_subscription_uses_dedicated_table(monkeypatch):
+    from src.routes import notifications as routes
+    calls = []
+    async def query(sql, params):
+        calls.append((sql, params))
+    monkeypatch.setattr(routes.repo, 'query', query)
+    data = routes.Subscription(endpoint='https://fcm.googleapis.com/fcm/send/test',
+                               keys={'auth': 'test', 'p256dh': 'test'})
+    assert await routes.subscribe(data) == {'saved': True}
+    assert 'insert into alquimia_push_subscriptions' in calls[0][0]
+    assert calls[0][1][1].obj == data.model_dump()
+    assert await routes.unsubscribe(data) == {'deleted': True}
+    assert 'delete from alquimia_push_subscriptions' in calls[1][0]
