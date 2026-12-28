@@ -20,8 +20,10 @@ async def execute(state):
     elif action['kind'] == 'calendar_event':
         from .calendar_writer import create_event
         result=await create_event(action)
+    elif action['kind'] == 'notion_plan':
+        from .notion_writer import create_plan
+        result=await create_plan(action)
     else:
-        # Real writers are deliberately gated until the required integration spike.
         raise RuntimeError('not_configured')
     await repo.finish(action['id'], 'approved', result)
     return state

@@ -37,3 +37,6 @@ async def setting(key):
 
 async def save_setting(key,value):
     await query('insert into app_settings(key,value) values(%s,%s) on conflict(key) do update set value=excluded.value',(key,Jsonb(value)))
+
+async def save_progress(action_id, result):
+    await query("update pending_actions set result=%s,updated_at=now() where id=%s and status='processing'", (Jsonb(result), action_id))
