@@ -1,7 +1,7 @@
 name: Resumo diário
 on:
   schedule:
-    - cron: '0 10 * * *'
+    - cron: '17 10 * * *'
   workflow_dispatch:
 jobs:
   deliver:
@@ -14,7 +14,7 @@ jobs:
         run: |
           test -n "$ENDPOINT" && test -n "$SECRET"
           if [ "${{ github.event_name }}" = "schedule" ]; then
-            SCHEDULED_AT="$(date -u +%Y-%m-%d)T10:00:00Z"
+            SCHEDULED_AT="$(date -u +%Y-%m-%d)T10:17:00Z"
           else
             SCHEDULED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           fi
