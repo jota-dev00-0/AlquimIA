@@ -1,7 +1,8 @@
 import os
 import asyncio
 from datetime import datetime, timezone
-from fastapi import APIRouter, Request, HTTPException
+from fastapi import APIRouter, Request, HTTPException, BackgroundTasks
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 from .. import notifications as notify, action_repository as repo
@@ -51,7 +52,7 @@ async def deliver(request: Request):
 
 
 @router.post('/api/discord/interactions')
-async def interaction(request: Request):
+async def interaction(request: Request, background: BackgroundTasks):
     body = await request.body()
     if len(body) > 65536 or not notify.verify_discord(request.headers.get('x-signature-timestamp', ''),
                                                    request.headers.get('x-signature-ed25519', ''), body):
@@ -69,6 +70,9 @@ async def interaction(request: Request):
         command = data['data']['name']
         if command not in ('resumo', 'capacidade', 'perguntar'): raise HTTPException(400)
         question = next((str(o.get('value', '')) for o in data['data'].get('options', []) if o.get('name') == 'texto'), '')
+        if command == 'perguntar':
+            background.add_task(notify.complete_discord_question, app_id, data['token'], question)
+            return JSONResponse({'type': 5, 'data': {'flags': 64}}, background=background)
         try:
             # Discord requires the initial response within three seconds.
             async with asyncio.timeout(2.2):

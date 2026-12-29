@@ -80,9 +80,29 @@ async def test_discord_answers_directly(monkeypatch):
         assert command == 'capacidade'
         return 'Capacidade de hoje: 4 tarefas.'
     monkeypatch.setattr(notifications, 'discord_answer', answer)
-    response = await interaction(Request())
+    from fastapi import BackgroundTasks
+    response = await interaction(Request(), BackgroundTasks())
     assert response['type'] == 4
     assert response['data']['content'] == 'Capacidade de hoje: 4 tarefas.'
+
+
+@pytest.mark.asyncio
+async def test_discord_question_defers_without_waiting_for_model(monkeypatch):
+    from src.routes.notifications import interaction
+    from fastapi import BackgroundTasks
+    import json
+    class Request:
+        headers = {}
+        async def body(self):
+            return json.dumps({'type': 2, 'application_id': 'app', 'token': 'test',
+                'user': {'id': 'owner'}, 'data': {'name': 'perguntar',
+                'options': [{'name': 'texto', 'value': 'Olá'}]}}).encode()
+    monkeypatch.setenv('DISCORD_USER_ID', 'owner')
+    monkeypatch.setenv('DISCORD_APPLICATION_ID', 'app')
+    monkeypatch.setattr(notifications, 'verify_discord', lambda *args: True)
+    response = await interaction(Request(), BackgroundTasks())
+    assert json.loads(response.body)['type'] == 5
+    assert response.background is not None
 
 
 @pytest.mark.asyncio

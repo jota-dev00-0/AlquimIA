@@ -117,3 +117,36 @@ async def discord_answer(command, question=""):
             HumanMessage(content=question[:2000])])
         return extract_text(reply.content) or 'Sem resposta.'
     return 'Comando desconhecido.'
+
+
+async def complete_discord_question(application_id, token, question):
+    """Complete a deferred Discord interaction without exposing its token."""
+    import httpx
+    import logging
+    logger = logging.getLogger(__name__)
+    try:
+        async with asyncio.timeout(90):
+            text = await discord_answer('perguntar', question)
+    except TimeoutError:
+        text = 'A consulta excedeu 90 segundos. Tente uma pergunta mais curta.'
+    except Exception as exc:
+        logger.warning('discord question failed: %s', type(exc).__name__)
+        text = 'Não consegui consultar o agente agora. Tente novamente.'
+    # Discord can take a moment to register the initial deferred response.
+    await asyncio.sleep(0.5)
+    async with httpx.AsyncClient(timeout=15) as client:
+        for attempt in range(4):
+            try:
+                response = await client.patch(
+                    f'https://discord.com/api/v10/webhooks/{application_id}/{token}/messages/@original',
+                    json={'content': text[:1900], 'allowed_mentions': {'parse': []}})
+                if response.is_success:
+                    return
+                if response.status_code not in (404, 429) and response.status_code < 500:
+                    logger.warning('discord response update failed: HTTP %s', response.status_code)
+                    return
+            except httpx.TransportError:
+                pass
+            if attempt < 3:
+                await asyncio.sleep(2 ** attempt)
+    logger.warning('discord response update exhausted retries')
