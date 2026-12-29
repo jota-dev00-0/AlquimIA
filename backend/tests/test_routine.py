@@ -1,4 +1,6 @@
 from datetime import timedelta
+from pathlib import Path
+import re
 import time
 import pytest
 from src import routine, notifications
@@ -62,6 +64,15 @@ def test_push_endpoint_validation():
     assert notifications.valid_push_endpoint('https://fcm.googleapis.com/fcm/send/test')
     assert not notifications.valid_push_endpoint('https://localhost/private')
     assert not notifications.valid_push_endpoint('https://fcm.googleapis.com.evil.test/')
+
+
+def test_daily_workflow_schedule_matches_scheduled_at_header():
+    workflow = (Path(__file__).parents[2] / '.github/workflows/routine.yml').read_text()
+    cron = re.search(r"cron: '([^']+)'", workflow)
+    scheduled_at = re.search(r'T(?P<hour>\d{2}):(?P<minute>\d{2}):00Z', workflow)
+
+    assert cron and scheduled_at
+    assert cron.group(1) == f"{int(scheduled_at.group('minute'))} {int(scheduled_at.group('hour'))} * * *"
 
 
 @pytest.mark.asyncio

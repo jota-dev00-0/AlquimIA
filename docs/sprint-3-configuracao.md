@@ -28,7 +28,7 @@ O registro substitui os comandos globais dessa aplicação.
 
 Configure `ROUTINE_CRON_SECRET` no backend e como secret do GitHub Actions.
 Configure o secret `ROUTINE_ENDPOINT` com a URL base do backend.
-O workflow envia o resumo às 10h UTC (7h em São Paulo).
+O workflow envia o resumo às 10:17 UTC (7:17 em São Paulo).
 O GitHub pode atrasar a execução. A resposta registra o atraso estimado.
 Use workflow_dispatch para testar o envio do dia.
 
