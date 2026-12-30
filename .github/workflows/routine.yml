@@ -1,7 +1,7 @@
 name: Resumo diário
 on:
   schedule:
-    - cron: '17 10 * * *'
+    - cron: '17 10 * * 0-6'
   workflow_dispatch:
 jobs:
   deliver:

@@ -30,6 +30,8 @@ Configure `ROUTINE_CRON_SECRET` no backend e como secret do GitHub Actions.
 Configure o secret `ROUTINE_ENDPOINT` com a URL base do backend.
 O workflow envia o resumo às 10:17 UTC (7:17 em São Paulo).
 O GitHub pode atrasar a execução. A resposta registra o atraso estimado.
+O workflow Diagnóstico do agendamento registra o evento e o horário UTC sem chamar o backend.
+Confira se há uma execução com evento `schedule` na aba Actions para validar o agendador.
 Use workflow_dispatch para testar o envio do dia.
 
 ## Limites de validação

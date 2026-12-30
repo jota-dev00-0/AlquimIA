@@ -72,7 +72,7 @@ def test_daily_workflow_schedule_matches_scheduled_at_header():
     scheduled_at = re.search(r'T(?P<hour>\d{2}):(?P<minute>\d{2}):00Z', workflow)
 
     assert cron and scheduled_at
-    assert cron.group(1) == f"{int(scheduled_at.group('minute'))} {int(scheduled_at.group('hour'))} * * *"
+    assert cron.group(1) == f"{int(scheduled_at.group('minute'))} {int(scheduled_at.group('hour'))} * * 0-6"
 
 
 @pytest.mark.asyncio
